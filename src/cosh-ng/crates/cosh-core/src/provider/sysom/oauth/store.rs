@@ -525,7 +525,10 @@ impl OAuthStore {
             starting_sha256: state_digest(starting, &salt)?,
             candidate_sha256: state_digest(&next, &salt)?,
         })?;
-        self.backend.set(&candidate, refresh_token)?;
+        if let Err(error) = self.backend.set(&candidate, refresh_token) {
+            let _ = self.backend.delete(&candidate);
+            return Err(error);
+        }
         let result = (|| {
             let _config_guard = if let Some(grant) = confirmed.as_ref() {
                 let guard = crate::config_file::lock(&self.dir, false)
