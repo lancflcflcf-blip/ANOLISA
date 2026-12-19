@@ -141,7 +141,20 @@ fn reconcile_live_head_with(
             continue;
         }
         crate::backends::btrfs_common::ensure_snapshot_id_is_single_component(id)?;
-        let snapshot = read(&snapshots.join(id))?;
+        let snapshot_path = snapshots.join(id);
+        let snapshot = match read(&snapshot_path) {
+            Ok(lineage) => lineage,
+            Err(e)
+                if e.downcast_ref::<std::io::Error>()
+                    .is_some_and(|e| e.kind() == std::io::ErrorKind::NotFound) =>
+            {
+                tracing::debug!(
+                    "Snapshot {snapshot_path:?} is missing; skipping during index head check"
+                );
+                continue;
+            }
+            Err(e) => return Err(e),
+        };
         if (id == head && snapshot.uuid == source) || snapshot.parent_uuid == Some(live.uuid) {
             return Ok(false);
         }
