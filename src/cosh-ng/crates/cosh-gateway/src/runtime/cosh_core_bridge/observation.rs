@@ -35,6 +35,14 @@ impl CoshCoreBridge {
                         operation: "next_event",
                     });
                 }
+                Err(AgentRuntimePortError::Protocol) => {
+                    self.fail_transport("core_protocol_failed");
+                    return self
+                        .pending_events
+                        .pop_front()
+                        .ok_or(AgentRuntimePortError::Terminal)
+                        .and_then(|event| self.deliver(event));
+                }
                 Err(_) => {
                     self.fail_transport("core_transport_failed");
                     return self
