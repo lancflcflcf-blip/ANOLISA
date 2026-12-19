@@ -391,6 +391,7 @@ impl MarkdownStreamBlock {
             writeln!(output, "{}", self.frame().bottom())?;
         }
         self.started = false;
+        self.rendered_body = false;
         Ok(true)
     }
 
