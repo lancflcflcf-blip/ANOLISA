@@ -63,6 +63,8 @@ enum SysomStreamError {
     ToolIdentityMissing { index: u32 },
     /// A later frame reported a different `id` or `function.name` for the index.
     ToolIdentityChanged { index: u32 },
+    /// `tool_use[].function` was present but not an object.
+    FunctionWrongType { index: u32 },
     /// `function.arguments` was present but not a string.
     ArgumentsWrongType { index: u32 },
     /// Cumulative tool arguments stopped extending their previous snapshot.
@@ -140,6 +142,9 @@ impl std::fmt::Display for SysomStreamError {
                 f,
                 "SysOM stream: tool {index} changed its id or function name between frames"
             ),
+            Self::FunctionWrongType { index } => {
+                write!(f, "SysOM stream: tool {index} function was not an object")
+            }
             Self::ArgumentsWrongType { index } => {
                 write!(f, "SysOM stream: tool {index} arguments were not a string")
             }
@@ -408,9 +413,15 @@ fn collect_tool_events(
             },
         };
 
+        let function = match entry.get("function") {
+            None | Some(Value::Null) => None,
+            Some(Value::Object(map)) => Some(map),
+            Some(_) => return Err(SysomStreamError::FunctionWrongType { index }),
+        };
+
         // As with `content`, a missing or empty arguments field is "no snapshot
         // in this frame" rather than a snapshot that shrank to nothing.
-        let arguments = match entry.get("function").and_then(|f| f.get("arguments")) {
+        let arguments = match function.and_then(|f| f.get("arguments")) {
             None | Some(Value::Null) => None,
             Some(Value::String(args)) if args.is_empty() => None,
             Some(Value::String(args)) => Some(args.as_str()),
@@ -418,7 +429,7 @@ fn collect_tool_events(
         };
 
         let id = identity_field(entry.get("id"), index)?;
-        let name = identity_field(entry.get("function").and_then(|f| f.get("name")), index)?;
+        let name = identity_field(function.and_then(|f| f.get("name")), index)?;
 
         match state.tool_mut(index) {
             // Core keys tool results by id and dispatches by name, so a slot that
