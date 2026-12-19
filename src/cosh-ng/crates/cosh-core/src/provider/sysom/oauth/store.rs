@@ -710,7 +710,9 @@ impl OAuthStore {
     pub fn load_refresh(&self, generation: u64) -> Result<Option<String>, OAuthError> {
         let state = self.read_state()?;
         match state.active {
-            Some(login) if login.generation == generation => self.backend.get(&login.slot),
+            Some(login) if state.selected && login.generation == generation => {
+                self.backend.get(&login.slot)
+            }
             _ => Ok(None),
         }
     }
