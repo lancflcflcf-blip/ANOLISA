@@ -4237,3 +4237,34 @@ fn terminal_task_before_input_cleanup_recovers_without_duplicate_task_event() {
         );
     }
 }
+
+#[test]
+fn expired_approval_resolution_does_not_emit_approval_resolved_event() {
+    let mut store = SqliteTaskStore::open_in_memory().unwrap();
+    let (actor_id, task_id, _run_id, approval, _lease, _brokered) =
+        pending_brokered_fixture(&mut store);
+    let outcome = store
+        .resolve_approval(
+            &command(&actor_id, "expired-approve", 'e', approval.expires_at_ms),
+            &approval.approval_id,
+            approval.revision,
+            ApprovalResolution::Decide(ApprovalDecision::Approve),
+        )
+        .unwrap();
+    let LedgerOutcome::Applied(expired) = outcome else {
+        panic!("deadline transition must be applied");
+    };
+    assert_eq!(expired.state, ApprovalState::Expired);
+    assert!(expired.decided_by_actor_id.is_none());
+
+    let resolved_events: i64 = store
+        .connection()
+        .query_row(
+            "SELECT COUNT(*) FROM task_events
+             WHERE task_id=?1 AND event_type='approval_resolved'",
+            params![task_id.as_str()],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(resolved_events, 0);
+}

@@ -211,7 +211,8 @@ impl SqliteTaskStore {
         if changed != 1 {
             return Err(conflict("approval resolution lost its pending revision"));
         }
-        if record.permission.is_none()
+        if state != ApprovalState::Expired
+            && record.permission.is_none()
             && record.target_identity_digest.is_some()
             && record.runtime_fence.is_some()
         {
