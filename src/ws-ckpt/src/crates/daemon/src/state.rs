@@ -1460,7 +1460,13 @@ impl DaemonState {
             .to_string_lossy()
             .to_string();
 
-        let index_path = path.join(INDEX_FILE);
+        let state_index_dir = state.index_dir(&ws_id);
+        let state_index_path = state_index_dir.join(INDEX_FILE);
+        let (index_dir, index_path) = if state_index_path.exists() {
+            (state_index_dir.as_path(), state_index_path)
+        } else {
+            (path, path.join(INDEX_FILE))
+        };
         let index_content = match tokio::fs::read_to_string(&index_path).await {
             Ok(c) => c,
             Err(e) => {
@@ -1496,7 +1502,7 @@ impl DaemonState {
                     // on-disk index diverging from the in-memory one, so the
                     // same rebuild repeats on every restart until it
                     // succeeds — surface it instead of dropping it silently.
-                    if let Err(error) = index_store::save(path, &rebuilt).await {
+                    if let Err(error) = index_store::save(index_dir, &rebuilt).await {
                         warn!(
                             "Failed to persist rebuilt index for {}: {error:#}; \
                              rebuild will repeat on next restart",
@@ -1875,6 +1881,38 @@ mod tests {
         let restored = restored.read().await;
         assert!(restored.index.snapshots.contains_key("orphan-snapshot"));
         assert!(restored.index.governed_evidence.contains_key("skipped-1"));
+    }
+
+    #[tokio::test]
+    async fn rebuild_from_disk_loads_and_saves_index_in_state_index_dir() {
+        let temp = tempfile::tempdir().unwrap();
+        let workspace_path = temp.path().join("workspace");
+        std::fs::create_dir(&workspace_path).unwrap();
+        let state_dir = temp.path().join("state");
+        let data_root = temp.path().join("data");
+        let backend = Arc::new(crate::backends::btrfs_loop::BtrfsLoopBackend::new(
+            data_root,
+            temp.path().join("test.img"),
+        ));
+        let ws_id = "ws-rebuild-idx";
+        let snap_dir = backend.snapshots_root().join(ws_id);
+        std::fs::create_dir_all(snap_dir.join("snap-1")).unwrap();
+
+        let index_dir = state_dir.join(INDEXES_DIR).join(ws_id);
+        let index = SnapshotIndex::new(workspace_path);
+        crate::index_store::save(&index_dir, &index).await.unwrap();
+
+        let rebuilt_state = DaemonState::rebuild_from_disk(test_config(), backend, state_dir)
+            .await
+            .unwrap();
+        let restored = rebuilt_state
+            .get_by_wsid(ws_id)
+            .expect("workspace must be rebuilt from state.index_dir");
+        assert!(restored.read().await.index.snapshots.contains_key("snap-1"));
+        assert!(!snap_dir.join(INDEX_FILE).exists());
+
+        let persisted = crate::index_store::load(&index_dir).await.unwrap();
+        assert!(persisted.snapshots.contains_key("snap-1"));
     }
 
     async fn unregister_restart_fixture(root: &Path) -> DaemonState {
