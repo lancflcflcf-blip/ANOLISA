@@ -2033,8 +2033,13 @@ fn eval_nf_conntrack_max_at(
         262144
     };
     if current < recommended {
+        let param = if path == "/proc/sys/net/nf_conntrack_max" {
+            "net.nf_conntrack_max"
+        } else {
+            "net.netfilter.nf_conntrack_max"
+        };
         recs.push(Recommendation {
-            param: "net.netfilter.nf_conntrack_max".to_string(),
+            param: param.to_string(),
             current_value: current.to_string(),
             recommended_value: recommended.to_string(),
             reason: format!(
