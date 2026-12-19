@@ -500,7 +500,10 @@ impl OAuthStore {
             self.commit_key(true)?
         };
         let candidate = format!("candidate-{}", uuid::Uuid::new_v4());
-        let generation = starting.counter + 1;
+        let generation = starting
+            .counter
+            .checked_add(1)
+            .ok_or(OAuthError::StateUnavailable)?;
         let login = ActiveLogin {
             generation,
             slot: candidate.clone(),
@@ -610,7 +613,9 @@ impl OAuthStore {
         let salt = self.commit_key(false)?;
         let current = self.read_state()?;
         let digest = state_digest(&current, &salt)?;
-        if digest == plan.starting_sha256 && current.counter + 1 == plan.generation {
+        if digest == plan.starting_sha256
+            && current.counter.checked_add(1) == Some(plan.generation)
+        {
             return Ok("not_committed");
         }
         if digest == plan.candidate_sha256
@@ -656,7 +661,10 @@ impl OAuthStore {
         }
         let next = OAuthLocalState {
             schema: 1,
-            counter: current.counter + 1,
+            counter: current
+                .counter
+                .checked_add(1)
+                .ok_or(OAuthError::StateUnavailable)?,
             selected: false,
             active: None,
             provider_snapshot: current.provider_snapshot,
@@ -695,7 +703,10 @@ impl OAuthStore {
         }
         let next = OAuthLocalState {
             schema: 1,
-            counter: current.counter + 1,
+            counter: current
+                .counter
+                .checked_add(1)
+                .ok_or(OAuthError::StateUnavailable)?,
             selected: current.selected,
             active: None,
             provider_snapshot: current.provider_snapshot,
