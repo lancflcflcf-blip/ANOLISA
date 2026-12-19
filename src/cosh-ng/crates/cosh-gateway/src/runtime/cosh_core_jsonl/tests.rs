@@ -668,3 +668,20 @@ fn oversized_output_is_rejected_before_json_allocation() {
         Err(CoshCoreCodecError::FrameTooLarge { limit: 8 })
     ));
 }
+
+#[test]
+fn encode_frame_accounts_for_trailing_newline_in_max_frame_bytes() {
+    let mut wide = CoshCoreJsonlCodec::new("init", 4096).unwrap();
+    let frame = wide.initialize_frame(true).unwrap();
+    assert!(frame.ends_with('\n'));
+    let wire_len = frame.len();
+
+    let mut exact = CoshCoreJsonlCodec::new("init", wire_len).unwrap();
+    assert_eq!(exact.initialize_frame(true).unwrap().len(), wire_len);
+
+    let mut one_short = CoshCoreJsonlCodec::new("init", wire_len - 1).unwrap();
+    assert!(matches!(
+        one_short.initialize_frame(true),
+        Err(CoshCoreCodecError::FrameTooLarge { limit }) if limit == wire_len - 1
+    ));
+}

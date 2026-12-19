@@ -621,7 +621,7 @@ fn encode_frame<T: Serialize>(
     max_frame_bytes: usize,
 ) -> Result<String, CoshCoreCodecError> {
     let mut frame = serde_json::to_string(value)?;
-    if frame.len() > max_frame_bytes {
+    if frame.len().saturating_add(1) > max_frame_bytes {
         return Err(CoshCoreCodecError::FrameTooLarge {
             limit: max_frame_bytes,
         });
