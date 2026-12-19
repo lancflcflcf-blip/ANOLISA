@@ -111,6 +111,7 @@ impl StreamingAgentBlock {
         self.pending_backticks = 0;
 
         if !self.started {
+            self.skip_until_newline = false;
             return Ok(false);
         }
 
@@ -135,6 +136,7 @@ impl StreamingAgentBlock {
         self.started = false;
         self.seen_text = false;
         self.line_has_visible = false;
+        self.skip_until_newline = false;
         self.current_width = 0;
         self.current_line.clear();
         self.pending_cjk_group.clear();
