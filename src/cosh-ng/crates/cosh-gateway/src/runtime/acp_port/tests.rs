@@ -37,6 +37,7 @@ struct FakeState {
     cancelled: bool,
     shutdown: bool,
     disconnected: bool,
+    prompt_delay: Duration,
 }
 
 struct FakeBackend(Arc<Mutex<FakeState>>);
@@ -49,7 +50,14 @@ impl AcpSessionBackend for FakeBackend {
         Ok(())
     }
     fn prompt(&self, text: String) -> Result<(), AcpSessionDriverError> {
-        self.0.lock().unwrap().prompts.push(text);
+        let delay = {
+            let mut state = self.0.lock().unwrap();
+            state.prompts.push(text);
+            state.prompt_delay
+        };
+        if !delay.is_zero() {
+            std::thread::sleep(delay);
+        }
         Ok(())
     }
     fn answer_permission(
@@ -2269,4 +2277,55 @@ fn unsupported_resume_rich_content_and_second_session_do_not_reach_backend() {
         })
     );
     assert!(state.lock().unwrap().prompts.is_empty());
+}
+
+#[test]
+fn prompt_deadline_after_backend_call_settles_runtime_to_terminal() {
+    let events = vec![
+        observed(AcpV1Observation::Initialized {
+            agent_info: None,
+            capabilities: Default::default(),
+        }),
+        observed(AcpV1Observation::SessionOpened {
+            session_id: "session".into(),
+        }),
+    ];
+    let (mut port, state, identity) = test_port(
+        events,
+        Normalizer {
+            request_id: RequestId::new(),
+            mismatch: false,
+        },
+    );
+    open(&mut port, &identity);
+    let _opened = port
+        .next_event(Instant::now() + Duration::from_secs(1))
+        .unwrap();
+
+    state.lock().unwrap().prompt_delay = Duration::from_millis(50);
+    let result = port.dispatch(
+        AgentRuntimeCommand::Prompt {
+            run_id: identity.run_id,
+            turn_id: TurnId::new(),
+            input: vec![ContentPart::Text {
+                text: BoundedText::new("slow prompt").unwrap(),
+            }],
+        },
+        Instant::now() + Duration::from_millis(10),
+    );
+    assert_eq!(
+        result,
+        Err(AgentRuntimePortError::Deadline {
+            operation: "prompt"
+        })
+    );
+    assert!(state.lock().unwrap().cancelled);
+
+    let failed = port
+        .next_event(Instant::now() + Duration::from_secs(1))
+        .unwrap();
+    assert!(matches!(
+        failed.event,
+        AgentRuntimeEvent::TransportFailed { .. }
+    ));
 }
