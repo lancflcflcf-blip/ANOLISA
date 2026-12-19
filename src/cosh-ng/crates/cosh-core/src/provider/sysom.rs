@@ -1112,6 +1112,14 @@ fn region_id_from_zone_id(zone_id: &str) -> Option<String> {
         if suffix.len() == 1 && suffix.chars().all(|c| c.is_ascii_lowercase()) {
             return Some(zone_id[..pos].to_string());
         }
+        if suffix.len() >= 2 {
+            let bytes = suffix.as_bytes();
+            if bytes[bytes.len() - 1].is_ascii_lowercase()
+                && bytes[bytes.len() - 2].is_ascii_digit()
+            {
+                return Some(zone_id[..zone_id.len() - 1].to_string());
+            }
+        }
     }
     Some(zone_id.to_string())
 }
