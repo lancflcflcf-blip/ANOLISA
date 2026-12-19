@@ -604,6 +604,7 @@ impl BM25Store {
                     String::new()
                 };
 
+                let limit_clause = if rank_matches { "LIMIT ?" } else { "" };
                 // Parenthesise the LIKE clause so OR-joined terms don't bind
                 // looser than the trailing AND filters.
                 let sql = format!(
@@ -614,7 +615,7 @@ impl BM25Store {
                 WHERE ({like_clause}) {cold_filter} {superseded_filter} {agent_filter}
                       {category_filter}
                 {order_clause}
-                LIMIT ?
+                {limit_clause}
                 "#
                 );
 
@@ -635,8 +636,8 @@ impl BM25Store {
                     for s in &like_patterns {
                         bind.push(rusqlite::types::Value::Text(s.clone()));
                     }
+                    bind.push(rusqlite::types::Value::Integer(pool.max(1) as i64));
                 }
-                bind.push(rusqlite::types::Value::Integer(pool.max(1) as i64));
 
                 let mut stmt = self.conn.prepare(&sql)?;
                 let rows = stmt.query_map(rusqlite::params_from_iter(bind.iter()), |row| {
