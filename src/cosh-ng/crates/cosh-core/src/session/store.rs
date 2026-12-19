@@ -1119,8 +1119,21 @@ impl SessionStore {
                 session_id: session_id.to_string(),
             });
         }
-        let _budget_lock = self.acquire_budget_lock()?;
+        // Acquire the scoped session lock before the budget lock to match
+        // persist() and prevent AB-BA deadlocks during concurrent persist/clear.
         let directory = self.scoped.directory(false)?;
+        let scoped_file = directory
+            .as_ref()
+            .map(|directory| self.scoped.open_session(directory, session_id))
+            .transpose()?
+            .flatten();
+        let scoped_exists = scoped_file.is_some();
+        let _scoped_lock = match (&directory, scoped_exists) {
+            (Some(directory), true) => Some(self.scoped.acquire_lock(directory, session_id)?),
+            _ => None,
+        };
+        let _budget_lock = self.acquire_budget_lock()?;
+        // Re-check session presence after both locks are held.
         let scoped_file = directory
             .as_ref()
             .map(|directory| self.scoped.open_session(directory, session_id))
@@ -1133,11 +1146,6 @@ impl SessionStore {
                 session_id: session_id.to_string(),
             });
         }
-
-        let _scoped_lock = match (&directory, scoped_exists) {
-            (Some(directory), true) => Some(self.scoped.acquire_lock(directory, session_id)?),
-            _ => None,
-        };
         let legacy = legacy
             .map(|legacy| lock_legacy_session_file(legacy, session_id))
             .transpose()?;
