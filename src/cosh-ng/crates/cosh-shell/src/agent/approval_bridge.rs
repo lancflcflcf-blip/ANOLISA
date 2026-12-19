@@ -303,6 +303,7 @@ pub(crate) fn render_auto_approved_tool<W: Write>(
         }
         if trust_key_match {
             if defer_fallback_bash_tool(state, request.clone(), output)? {
+                render_approval_requests(state, &blocked_approval_ids, output)?;
                 return Ok(true);
             }
             let (mut request, journal_index) = record_auto_approved_request(state, request, true);
@@ -314,6 +315,7 @@ pub(crate) fn render_auto_approved_tool<W: Write>(
                 output,
             )? == AutoApprovalFlow::Handled
             {
+                render_approval_requests(state, &blocked_approval_ids, output)?;
                 return Ok(true);
             }
             continue;
@@ -339,6 +341,7 @@ pub(crate) fn render_auto_approved_tool<W: Write>(
                 if run_auto_approved_readonly_compound(state, request, output)?
                     == AutoApprovalFlow::Handled
                 {
+                    render_approval_requests(state, &blocked_approval_ids, output)?;
                     return Ok(true);
                 }
                 continue;
@@ -351,6 +354,7 @@ pub(crate) fn render_auto_approved_tool<W: Write>(
             && !provider_tool_call_fallback
         {
             if defer_fallback_bash_tool(state, request, output)? {
+                render_approval_requests(state, &blocked_approval_ids, output)?;
                 return Ok(true);
             }
             continue;
@@ -365,6 +369,7 @@ pub(crate) fn render_auto_approved_tool<W: Write>(
             output,
         )? == AutoApprovalFlow::Handled
         {
+            render_approval_requests(state, &blocked_approval_ids, output)?;
             return Ok(true);
         }
     }
