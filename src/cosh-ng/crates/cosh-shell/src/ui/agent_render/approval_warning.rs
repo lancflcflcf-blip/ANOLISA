@@ -36,7 +36,8 @@ pub(super) fn approval_warning_rows(
         );
     }
     let shell = model.kind == "shell command request"
-        || (model.kind == "tool request" && crate::tools::is_shell_tool_name(model.subject));
+        || (model.kind == "tool request"
+            && crate::tools::is_shell_tool_name(model.subject.trim_start_matches("tool ")));
     let mut messages = Vec::new();
     let risk_color = if model.risk == "high" {
         Color::Red
