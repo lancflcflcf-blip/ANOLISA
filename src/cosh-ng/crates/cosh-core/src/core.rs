@@ -433,6 +433,16 @@ impl CoshCore {
         }
     }
 
+    fn merge_policy_outcome(current: Outcome, patched: Outcome) -> Outcome {
+        match (current, patched) {
+            (Outcome::Deny, _) | (_, Outcome::Deny) => Outcome::Deny,
+            (Outcome::RequireApproval, _) | (_, Outcome::RequireApproval) => {
+                Outcome::RequireApproval
+            }
+            _ => Outcome::Allow,
+        }
+    }
+
     fn classify_tool_grant(&self, tool_name: &str, params: &serde_json::Value) -> Outcome {
         if self.execution_profile.is_public_headless()
             && self.compaction.task_results_enabled()
@@ -1523,7 +1533,7 @@ impl CoshCore {
                 }
 
                 let parsed_params = parse_tool_arguments(&tc.arguments);
-                let tool_data = AuditToolData {
+                let mut tool_data = AuditToolData {
                     tool_kind,
                     input_shape: Some(match &parsed_params {
                         Ok(params) => json_shape(params).to_string(),
@@ -1762,6 +1772,7 @@ impl CoshCore {
                 let approval_reasons = hook_result.approval_reasons.clone();
                 let pre_hook_context = hook_result.additional_context.as_deref();
 
+                let mut patched_params = false;
                 let (outcome, params) = match hook_result.decision {
                     HookDecision::Block(reason) | HookDecision::HookFailure(reason) => {
                         // ─── SLS: hook-blocked tool call counts as total + fail ───
@@ -1794,6 +1805,7 @@ impl CoshCore {
                         // Apply tool_input_patch even when decision is Ask so that
                         // sandbox-guard wrapping is preserved through the approval flow.
                         let params = if let Some(patch) = hook_result.tool_input_patch.clone() {
+                            patched_params = true;
                             crate::hook::merge_json_pub(params, patch)
                         } else {
                             params
@@ -1802,12 +1814,28 @@ impl CoshCore {
                     }
                     _ => {
                         let params = if let Some(patch) = hook_result.tool_input_patch {
+                            patched_params = true;
                             crate::hook::merge_json_pub(params, patch)
                         } else {
                             params
                         };
                         (outcome, params)
                     }
+                };
+                let outcome = if patched_params {
+                    tool_data.input_shape = Some(json_shape(&params).to_string());
+                    tool_data.input_hash = Some(hash_json(&params));
+                    tool_data.execution_path = is_sensitive_write(&tc.name, &params)
+                        .then(|| "sensitive_write".to_string());
+                    let (patched_outcome, decisions) =
+                        self.tool_policy_decisions(&tc.name, &params);
+                    for decision in decisions {
+                        self.audit
+                            .record_policy_decision(tool_scope, &tc.name, &decision);
+                    }
+                    Self::merge_policy_outcome(outcome, patched_outcome)
+                } else {
+                    outcome
                 };
 
                 // Pin approval and execution to the final post-hook skill snapshot.

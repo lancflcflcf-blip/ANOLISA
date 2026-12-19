@@ -6289,3 +6289,31 @@ async fn send_boundary_new_session_after_clear_sends_without_marker() {
         "cleared-history new session must not carry the old marker"
     );
 }
+
+#[test]
+fn merge_policy_outcome_escalates_without_weakening() {
+    assert_eq!(
+        CoshCore::merge_policy_outcome(Outcome::Allow, Outcome::Allow),
+        Outcome::Allow
+    );
+    assert_eq!(
+        CoshCore::merge_policy_outcome(Outcome::Allow, Outcome::RequireApproval),
+        Outcome::RequireApproval
+    );
+    assert_eq!(
+        CoshCore::merge_policy_outcome(Outcome::Allow, Outcome::Deny),
+        Outcome::Deny
+    );
+    assert_eq!(
+        CoshCore::merge_policy_outcome(Outcome::RequireApproval, Outcome::Allow),
+        Outcome::RequireApproval
+    );
+    assert_eq!(
+        CoshCore::merge_policy_outcome(Outcome::RequireApproval, Outcome::Deny),
+        Outcome::Deny
+    );
+    assert_eq!(
+        CoshCore::merge_policy_outcome(Outcome::Deny, Outcome::Allow),
+        Outcome::Deny
+    );
+}
