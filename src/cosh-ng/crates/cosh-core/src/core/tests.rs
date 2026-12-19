@@ -5772,6 +5772,36 @@ async fn user_prompt_submit_ask_emit_failure_never_waits_for_a_response() {
     );
 }
 
+#[cfg(unix)]
+#[tokio::test]
+async fn user_prompt_submit_interrupted_approval_returns_cancelled_with_marker() {
+    let mut config = CoreConfig::default();
+    config.agent.approval_mode = ApprovalMode::Trust;
+    config.hooks.enabled = true;
+    config.hooks.user_prompt_submit = vec![ask_hook("prompt-ask-hook")];
+    let mut core = CoshCore::new_legacy(
+        config,
+        Box::new(MockProvider::text_only("must never be reached")),
+        ToolRegistry::new(),
+    );
+    let (_pipe_reader, pipe_writer) = std::os::unix::net::UnixStream::pair().expect("socket pair");
+    let mut writer = std::io::BufWriter::new(pipe_writer);
+    let mut reader = empty_reader().await;
+
+    let outcome = core
+        .handle_user_message("do something", &mut reader, &mut writer)
+        .await
+        .expect("interrupted prompt approval must return Ok(Cancelled)");
+
+    assert!(matches!(outcome, AgentTurnOutcome::Cancelled));
+    assert_eq!(
+        core.messages
+            .last()
+            .map(|message| message.content.as_text()),
+        Some(crate::compaction::CANCELLED_RUN_MARKER)
+    );
+}
+
 #[tokio::test]
 async fn transport_failure_on_one_call_skips_the_rest_of_the_batch() {
     // The evidence path can only report the failure through the session flag,
