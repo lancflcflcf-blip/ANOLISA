@@ -1561,11 +1561,10 @@ fn fold_hook_failure(current: HookDecision, reason: &str) -> HookDecision {
 fn fold_decision(current: HookDecision, raw: Option<&str>, reason: Option<String>) -> HookDecision {
     match classify_hook_decision(raw) {
         HookDecisionClass::Block => {
-            // Preserve the first non-empty block reason; don't let a later
-            // hook without a reason overwrite an existing detailed message.
-            match (&current, &reason) {
-                (HookDecision::HookFailure(_), _) => current,
-                (HookDecision::Block(_), None) => current,
+            // Preserve the first block reason; don't let a later hook
+            // overwrite an existing message.
+            match &current {
+                HookDecision::HookFailure(_) | HookDecision::Block(_) => current,
                 _ => HookDecision::Block(reason.unwrap_or_else(|| "Blocked by hook".to_string())),
             }
         }
@@ -3355,5 +3354,24 @@ mod tests {
         assert_eq!(result.decision, HookDecision::Passthrough);
         assert!(result.notifications.is_empty());
         assert!(result.hook_failures.is_empty());
+    }
+
+    #[test]
+    fn fold_decision_preserves_first_block_reason() {
+        let first = fold_decision(
+            HookDecision::Passthrough,
+            Some("block"),
+            Some("detailed reason A".into()),
+        );
+        let second_with_reason = fold_decision(first.clone(), Some("block"), Some("vague".into()));
+        assert_eq!(
+            second_with_reason,
+            HookDecision::Block("detailed reason A".into())
+        );
+        let second_without_reason = fold_decision(first, Some("deny"), None);
+        assert_eq!(
+            second_without_reason,
+            HookDecision::Block("detailed reason A".into())
+        );
     }
 }
