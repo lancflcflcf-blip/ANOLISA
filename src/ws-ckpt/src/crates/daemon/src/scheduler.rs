@@ -226,7 +226,11 @@ async fn auto_cleanup(state: &DaemonState) {
                 .index
                 .snapshots
                 .iter()
-                .filter(|(_, meta)| !meta.pinned && !meta.missing)
+                .filter(|(id, meta)| {
+                    !meta.pinned
+                        && !meta.missing
+                        && !ws.index.governed_evidence.contains_key(id.as_str())
+                })
                 .map(|(id, meta)| (id.clone(), meta.created_at))
                 .collect();
             unpinned.sort_by_key(|(_, ts)| *ts);
