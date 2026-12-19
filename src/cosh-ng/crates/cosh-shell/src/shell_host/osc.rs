@@ -480,6 +480,7 @@ impl OscParser {
                     // Missing status = truncation/forgery/drift (always emitted) → -1, not success (#2413/#2105).
                     marker.status.unwrap_or(-1)
                 };
+                self.flush_pending_clean_control()?;
                 let output_end = self.clean.position();
                 let output_ref =
                     self.capture_command_output_ref(&current.id, current.output_start, output_end)?;
@@ -701,6 +702,7 @@ impl OscParser {
         };
 
         let ended_at = now_ms();
+        self.flush_pending_clean_control()?;
         let output_end = self.clean.position();
         let output_ref =
             self.capture_command_output_ref(&current.id, current.output_start, output_end)?;
