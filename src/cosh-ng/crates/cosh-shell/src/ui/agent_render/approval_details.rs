@@ -160,7 +160,7 @@ impl RatatuiInlineRenderer {
             format!(
                 "{}: {}",
                 user_facing_preview_label(&i18n, &model),
-                model.preview
+                super::approval::sanitize_preview_text(model.preview)
             ),
             i18n.t(crate::MessageId::ApprovalExecutableToolPolicy)
                 .to_string(),

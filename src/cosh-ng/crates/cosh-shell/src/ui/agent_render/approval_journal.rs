@@ -183,7 +183,7 @@ impl RatatuiInlineRenderer {
             lines.push(format!(
                 "  {}: {}",
                 approval_journal_preview_label(&i18n, entry.subject),
-                entry.preview
+                super::approval::sanitize_preview_text(entry.preview)
             ));
         }
         lines
