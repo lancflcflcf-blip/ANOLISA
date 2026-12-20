@@ -173,13 +173,14 @@ fn mark_complete(marker_path: &Path, now: f64) -> Result<(), KernelError> {
     let tmp_path = marker_path.with_file_name(format!("{file_name}.{}.tmp", std::process::id()));
     let mut temp_cleanup = TempMarkerCleanup(Some(&tmp_path));
 
-    // Open the temp file itself: `NOFOLLOW` refuses a pre-planted symlink, so a
-    // hostile link cannot redirect the timestamp into a foreign file or make
-    // `fchmod` narrow a foreign file's mode. `TRUNC` (not `EXCL`) lets a
-    // crash-residue regular temp file self-heal after a pid reuse.
+    // Open the temp file exclusively: `NOFOLLOW` refuses a pre-planted symlink,
+    // and `EXCL` refuses a pre-planted hardlink (or stale entry) so a hostile
+    // link cannot truncate, overwrite, or `fchmod` a foreign file. On failure,
+    // `TempMarkerCleanup` unlinks the directory entry without touching the
+    // foreign inode.
     let mode = Mode::RUSR | Mode::WUSR;
     let flags =
-        OFlags::WRONLY | OFlags::CREATE | OFlags::TRUNC | OFlags::CLOEXEC | OFlags::NOFOLLOW;
+        OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::CLOEXEC | OFlags::NOFOLLOW;
     let fd = rustix::fs::open(&tmp_path, flags, mode).map_err(|error| {
         KernelError::io(
             "open",
@@ -631,6 +632,46 @@ mod tests {
         assert!(
             fs::symlink_metadata(&tmp).is_err(),
             "the failed attempt must remove the planted link itself"
+        );
+    }
+
+    #[test]
+    fn a_preplanted_hardlinked_tmp_cannot_clobber_a_foreign_file() {
+        let dir = TempDir::new().expect("temp dir");
+        let db = dir.path().join("events.db");
+        let foreign = dir.path().join("foreign");
+        fs::write(&foreign, "foreign bytes\n").expect("seed");
+        fs::set_permissions(&foreign, fs::Permissions::from_mode(0o644)).expect("mode");
+        let marker = maintenance_marker_path(&db);
+        let tmp = marker.with_file_name(format!(
+            "{}.{}.tmp",
+            marker.file_name().expect("marker name").to_string_lossy(),
+            std::process::id()
+        ));
+        fs::hard_link(&foreign, &tmp).expect("plant tmp hardlink");
+
+        assert!(
+            !run_sqlite_maintenance_if_due(&db, Some(3600.0), Some(1000.0), always_ok),
+            "mark_complete must fail on a hardlinked temp file"
+        );
+        assert_eq!(
+            fs::read_to_string(&foreign).expect("foreign"),
+            "foreign bytes\n",
+            "the foreign file must not be truncated or overwritten"
+        );
+        assert_eq!(
+            fs::metadata(&foreign)
+                .expect("foreign meta")
+                .permissions()
+                .mode()
+                & 0o777,
+            0o644,
+            "the foreign file's mode must be untouched"
+        );
+        assert!(!marker.exists(), "the gate must not advance");
+        assert!(
+            fs::symlink_metadata(&tmp).is_err(),
+            "the failed attempt must remove the planted hardlink entry"
         );
     }
 
