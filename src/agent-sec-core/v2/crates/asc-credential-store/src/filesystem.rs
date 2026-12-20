@@ -185,6 +185,7 @@ impl PinnedDirectory {
         limit: u64,
     ) -> Result<Option<Vec<u8>>, CredentialStoreError> {
         let path = self.path.join(name);
+        validate_file_name(&path, name)?;
         let file = match openat(
             &self.file,
             name,
@@ -218,6 +219,8 @@ impl PinnedDirectory {
             replaced: false,
             error,
         };
+        let path = self.path.join(name);
+        validate_file_name(&path, name).map_err(not_replaced)?;
         let temporary = temporary_name().map_err(not_replaced)?;
         let temporary_path = self.path.join(&temporary);
         let result = (|| {
@@ -256,6 +259,13 @@ impl PinnedDirectory {
             error: io_error(&self.path, error),
         })
     }
+}
+
+fn validate_file_name(path: &Path, name: &str) -> Result<(), CredentialStoreError> {
+    if name.is_empty() || name.contains('/') || name == "." || name == ".." {
+        return Err(unsafe_path(path, "file name must be one path component"));
+    }
+    Ok(())
 }
 
 /// Reads a private token through descriptor-pinned, non-writable ancestors.
@@ -394,9 +404,7 @@ pub fn write_owner_file(
             "writer must run as the destination owner and group",
         ));
     }
-    if name.is_empty() || name.contains('/') || name == "." || name == ".." {
-        return Err(unsafe_path(&path, "file name must be one path component"));
-    }
+    validate_file_name(&path, name)?;
     normalized_absolute(directory)?;
     let parent = create_owner_directories(directory, uid, gid)?;
     let mut file = File::from(
