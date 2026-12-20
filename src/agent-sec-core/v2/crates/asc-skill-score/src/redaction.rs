@@ -85,7 +85,9 @@ fn sensitive(key: &str) -> bool {
             | "cookie"
             | "setcookie"
             | "apikey"
+            | "xapikey"
             | "apitoken"
+            | "authtoken"
             | "agentsecmodelapikey"
             | "anthropicapikey"
             | "anthropicauthtoken"
@@ -528,6 +530,22 @@ mod tests {
         ));
         value(&mut oversized)?;
         assert_eq!(oversized, "[OMITTED: serialized JSON redaction size limit]");
+        Ok(())
+    }
+
+    #[test]
+    fn redacts_auth_token_and_x_api_key_fields() -> Result<()> {
+        let mut payload = json!({
+            "auth_token": "plain-auth-value",
+            "auth-token": "hyphen-auth-value",
+            "x-api-key": "plain-x-api-key",
+            "X-API-Key": "upper-x-api-key",
+        });
+        value(&mut payload)?;
+        assert_eq!(payload["auth_token"], "[REDACTED]");
+        assert_eq!(payload["auth-token"], "[REDACTED]");
+        assert_eq!(payload["x-api-key"], "[REDACTED]");
+        assert_eq!(payload["X-API-Key"], "[REDACTED]");
         Ok(())
     }
 }
