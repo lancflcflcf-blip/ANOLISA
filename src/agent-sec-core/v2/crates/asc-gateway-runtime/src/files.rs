@@ -108,9 +108,15 @@ pub(crate) fn read_system_file(path: &Path, limit: u64) -> Result<Option<Vec<u8>
         )));
     }
     let mut bytes = Vec::new();
-    file.take(limit)
+    file.take(limit.saturating_add(1))
         .read_to_end(&mut bytes)
         .map_err(|error| GatewayError::io("cannot read", path, &error))?;
+    if bytes.len() as u64 > limit {
+        return Err(GatewayError::internal(format!(
+            "{} exceeds {limit} bytes",
+            path.display()
+        )));
+    }
     Ok(Some(bytes))
 }
 
