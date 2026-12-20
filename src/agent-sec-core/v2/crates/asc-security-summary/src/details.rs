@@ -66,7 +66,32 @@ pub(crate) fn counter_key(map: &Map<String, Value>, key: &str, default: &str) ->
 
 /// Returns `map[key]` as an integer, treating anything else as v1's `0` default.
 pub(crate) fn int_field(map: &Map<String, Value>, key: &str) -> i64 {
-    map.get(key).and_then(Value::as_i64).unwrap_or(0)
+    match map.get(key) {
+        Some(Value::Number(number)) => number
+            .as_i64()
+            .or_else(|| number.as_u64().and_then(|value| i64::try_from(value).ok()))
+            .or_else(|| {
+                number
+                    .as_f64()
+                    .filter(|value| {
+                        value.is_finite()
+                            && *value >= -9_223_372_036_854_775_808.0
+                            && *value < 9_223_372_036_854_775_808.0
+                    })
+                    .map(|value| value.trunc() as i64)
+            })
+            .unwrap_or(0),
+        _ => 0,
+    }
+}
+
+fn is_positive(map: &Map<String, Value>, key: &str) -> bool {
+    match map.get(key) {
+        Some(Value::Number(number)) => number
+            .as_f64()
+            .is_some_and(|value| value.is_finite() && value > 0.0),
+        _ => false,
+    }
 }
 
 /// Returns whether `map[key]` is the number zero, the way Python's `== 0` reads.
@@ -120,10 +145,7 @@ pub(crate) fn is_truthy(value: &Value) -> bool {
 
 /// Returns whether a hardening event carries a parsed rule summary.
 pub(crate) fn has_hardening_stats(event: &SecurityEvent) -> bool {
-    result_of(event)
-        .get("total")
-        .and_then(Value::as_i64)
-        .is_some_and(|total| total > 0)
+    is_positive(result_of(event), "total")
 }
 
 /// Returns whether a hardening event names at least one fixable failed rule.
@@ -175,7 +197,7 @@ pub(crate) fn verify_outcome(event: &SecurityEvent) -> VerifyOutcome {
     if event.result == EventResult::Failed {
         return VerifyOutcome::Failed;
     }
-    if int_field(result, "failed") > 0 {
+    if is_positive(result, "failed") {
         return VerifyOutcome::Failed;
     }
     if is_zero(result, "passed") && is_zero(result, "failed") {
@@ -297,6 +319,12 @@ mod tests {
 
         let verified = event_with(json!({"result": {"passed": 2, "failed": 0}}));
         assert_eq!(verify_outcome(&verified), VerifyOutcome::Verified);
+
+        let float_failed = event_with(json!({"result": {"passed": 0, "failed": 1.0}}));
+        assert_eq!(verify_outcome(&float_failed), VerifyOutcome::Failed);
+        assert!(has_hardening_stats(&event_with(
+            json!({"result": {"total": 10.0}})
+        )));
     }
 
     #[test]
