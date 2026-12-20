@@ -38,7 +38,7 @@ static SHAPES: LazyLock<Vec<Regex>> = LazyLock::new(|| {
 
 static ASSIGNMENT: LazyLock<Regex> = LazyLock::new(|| {
     // Keep the leading delimiter in the replacement; Rust regex does not need lookbehind.
-    Regex::new(r#"(?i)(^|[^A-Za-z0-9_])(["']?(?:agent_sec_model_api_key|anthropic_api_key|anthropic_auth_token|openai_api_key|api[_-]?(?:key|token)|access[_-]?token|refresh[_-]?token|session[_-]?token|client[_-]?secret|authorization|proxy[_-]?authorization|cookie|set[_-]?cookie|token|secret|password|passwd)["']?[^\S\r\n\x1c-\x1e\x85\x{2028}\x{2029}]*[:=][^\S\r\n\x1c-\x1e\x85\x{2028}\x{2029}]*)(["']?)([^\s,;"'}]{4,})"#)
+    Regex::new(r#"(?i)(^|[^A-Za-z0-9_])(["']?(?:agent_sec_model_api_key|anthropic_api_key|anthropic_auth_token|openai_api_key|api[_-]?(?:key|token)|access[_-]?token|refresh[_-]?token|session[_-]?token|client[_-]?secret|authorization|proxy[_-]?authorization|cookie|set[_-]?cookie|token|secret|password|passwd)["']?[^\S\r\n\x1c-\x1e\x85\x{2028}\x{2029}]*[:=][^\S\r\n\x1c-\x1e\x85\x{2028}\x{2029}]*)(?:(")((?:[^"\\\r\n]|\\.)+)"|(')((?:[^'\\\r\n]|\\.)+)'|()([^\s,;"'}]{4,}))"#)
         .expect("fixed credential assignment expression must compile")
 });
 
@@ -49,8 +49,13 @@ pub(crate) fn text(input: &str) -> String {
     }
     ASSIGNMENT
         .replace_all(&result, |captures: &Captures<'_>| {
-            let quote = &captures[3];
-            let value = &captures[4];
+            let (quote, value) = if let (Some(q), Some(v)) = (captures.get(3), captures.get(4)) {
+                (q.as_str(), v.as_str())
+            } else if let (Some(q), Some(v)) = (captures.get(5), captures.get(6)) {
+                (q.as_str(), v.as_str())
+            } else {
+                ("", captures.get(8).map_or("", |m| m.as_str()))
+            };
             let identifier = value.contains('.')
                 && value
                     .chars()
@@ -66,7 +71,10 @@ pub(crate) fn text(input: &str) -> String {
             } else if quote.is_empty() {
                 format!("{}{}\"[REDACTED]\"", &captures[1], &captures[2])
             } else {
-                format!("{}{}{}[REDACTED]", &captures[1], &captures[2], quote)
+                format!(
+                    "{}{}{}[REDACTED]{}",
+                    &captures[1], &captures[2], quote, quote
+                )
             }
         })
         .into_owned()
@@ -529,5 +537,26 @@ mod tests {
         value(&mut oversized)?;
         assert_eq!(oversized, "[OMITTED: serialized JSON redaction size limit]");
         Ok(())
+    }
+
+    #[test]
+    fn redacts_full_quoted_secrets_with_delimiters() {
+        assert_eq!(
+            text("token = \"secret,with,commas\""),
+            "token = \"[REDACTED]\""
+        );
+        assert_eq!(text("token = \"abc,secret\""), "token = \"[REDACTED]\"");
+        assert_eq!(
+            text("token = 'secret;with;semicolons'"),
+            "token = '[REDACTED]'"
+        );
+        assert_eq!(
+            text("token = \"secret}with}braces\""),
+            "token = \"[REDACTED]\""
+        );
+        assert_eq!(
+            text("token = \"secret\\\"escaped,tail\""),
+            "token = \"[REDACTED]\""
+        );
     }
 }
