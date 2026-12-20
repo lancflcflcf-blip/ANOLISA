@@ -426,5 +426,14 @@ fn resolve_gitdir_from_file(dot_git: &AbsolutePathBuf) -> Option<AbsolutePathBuf
         return None;
     }
 
+    if base.starts_with(gitdir_path.as_path()) {
+        error!(
+            "Resolved gitdir path {path} covers writable root {root}",
+            path = gitdir_path.as_path().display(),
+            root = base.display()
+        );
+        return None;
+    }
+
     Some(gitdir_path)
 }
