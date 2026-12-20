@@ -244,11 +244,18 @@ impl JsonlEventWriter {
         line.push('\n');
         let line_bytes = line.len() as u64;
 
-        let mut state = self
-            .state
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        self.write_under_flock(&mut state, &line, line_bytes)
+        let mut deferred_errors = Vec::new();
+        let result = {
+            let mut state = self
+                .state
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            self.write_under_flock(&mut state, &line, line_bytes, &mut deferred_errors)
+        };
+        for err in deferred_errors {
+            self.notify_error(&err);
+        }
+        result
     }
 
     /// Creates and opens the target without appending a synthetic record.
@@ -282,6 +289,7 @@ impl JsonlEventWriter {
         state: &mut WriterState,
         line: &str,
         line_bytes: u64,
+        deferred_errors: &mut Vec<EventLogError>,
     ) -> Result<(), EventLogError> {
         // Resolving and creating the parent is a hard requirement: a symlinked
         // ancestor must fail the write, not silently fall back to another path.
@@ -299,7 +307,7 @@ impl JsonlEventWriter {
         let mut needs_separator = self.needs_line_separator(&file, &parent, name)?;
         if self.needs_rotation(&file, line_bytes + u64::from(needs_separator))? {
             drop(file);
-            self.rotate(&parent, name);
+            self.rotate(&parent, name, deferred_errors);
             file = open_private_append(&parent, name, &self.path)?;
             needs_separator = self.needs_line_separator(&file, &parent, name)?;
         }
@@ -454,7 +462,7 @@ impl JsonlEventWriter {
     }
 
     /// Renames the log aside with a millisecond-precision UTC suffix.
-    fn rotate(&self, parent: &File, name: &OsStr) {
+    fn rotate(&self, parent: &File, name: &OsStr, deferred_errors: &mut Vec<EventLogError>) {
         let Some(base_name) = name.to_str() else {
             return;
         };
@@ -478,17 +486,17 @@ impl JsonlEventWriter {
             // v1 reports the failed rotation and keeps writing to the current
             // file; dropping the diagnostic would hide a log that stopped
             // rotating and is now growing without bound.
-            self.notify_error(&EventLogError::io("rotate", &self.path, err.into()));
+            deferred_errors.push(EventLogError::io("rotate", &self.path, err.into()));
             return;
         }
 
-        self.cleanup_old_backups(parent);
+        self.cleanup_old_backups(parent, deferred_errors);
     }
 
     /// Removes the oldest backups once the retained count is exceeded.
     ///
     /// Ordering is by mtime, matching v1 `_cleanup_old_backups`.
-    fn cleanup_old_backups(&self, parent: &File) {
+    fn cleanup_old_backups(&self, parent: &File, deferred_errors: &mut Vec<EventLogError>) {
         // Classify by metadata only: a regular backup the writer cannot read is
         // still a retained file it can unlink, and skipping it would silently
         // exceed the configured count. `SYMLINK_NOFOLLOW` keeps the type policy.
@@ -521,7 +529,7 @@ impl JsonlEventWriter {
                 // Same reason as the failed rename: v1 reports it, and a
                 // backup that cannot be removed means retention silently
                 // stopped bounding the directory.
-                self.notify_error(&EventLogError::io(
+                deferred_errors.push(EventLogError::io(
                     "remove backup",
                     &self.path.with_file_name(&oldest),
                     err.into(),
