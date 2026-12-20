@@ -119,10 +119,11 @@ fn latest_scan_result(latest: &SecurityEvent, reinforcements: &[&SecurityEvent])
     let passed = int_field(result, "passed");
     let total = int_field(result, "total");
 
-    // Reinforce runs repair rules, so their fixes count towards compliance.
+    // Reinforce runs repair rules after the latest scan, so only subsequent
+    // fixes count towards compliance.
     let fixed: i64 = reinforcements
         .iter()
-        .filter(|event| has_hardening_stats(event))
+        .filter(|event| has_hardening_stats(event) && event.timestamp > latest.timestamp)
         .map(|event| int_field(result_of(event), "fixed"))
         .sum();
     let effective = passed + fixed;
@@ -515,6 +516,30 @@ mod tests {
         assert!(
             !rendered.contains("harden --scan"),
             "a repaired system must not still be told to scan"
+        );
+    }
+
+    #[test]
+    fn reinforce_fixes_before_the_latest_scan_are_not_double_counted() {
+        let older_scan = event(
+            "hardening",
+            "2026-01-02T03:00:00+00:00",
+            json!({"result": {"mode": "scan", "passed": 8, "total": 10}}),
+        );
+        let reinforce = event(
+            "hardening",
+            "2026-01-02T04:00:00+00:00",
+            json!({"result": {"mode": "reinforce", "total": 10, "fixed": 2}}),
+        );
+        let newer_scan = event(
+            "hardening",
+            "2026-01-02T05:00:00+00:00",
+            json!({"result": {"mode": "scan", "passed": 10, "total": 10}}),
+        );
+        let rendered = hardening(&[&newer_scan, &reinforce, &older_scan]);
+        assert!(
+            rendered.contains("Compliance: 10/10 rules passed (100.0%)"),
+            "unexpected compliance line: {rendered}"
         );
     }
 
