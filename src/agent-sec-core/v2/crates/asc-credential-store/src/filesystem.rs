@@ -422,8 +422,15 @@ pub fn write_owner_file(
         parent.sync_all().map_err(|error| io_error(&path, error))
     })();
     if let Err(error) = result {
-        let _ = unlinkat(&parent, name, AtFlags::empty());
-        let _ = parent.sync_all();
+        if let (Ok(ours), Ok(current)) = (
+            fstat(&file),
+            statat(&parent, name, AtFlags::SYMLINK_NOFOLLOW),
+        ) {
+            if (ours.st_dev, ours.st_ino) == (current.st_dev, current.st_ino) {
+                let _ = unlinkat(&parent, name, AtFlags::empty());
+                let _ = parent.sync_all();
+            }
+        }
         return Err(error);
     }
     Ok(path)
