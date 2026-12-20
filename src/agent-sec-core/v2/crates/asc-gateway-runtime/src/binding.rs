@@ -1294,6 +1294,11 @@ impl GatewayService {
                     }
                 }
             }
+            for cgroup in empty {
+                if let Some(scope) = cgroup.rsplit('/').next() {
+                    self.host.remove_scope(scope)?;
+                }
+            }
             inner.state.save(&self.config.state_dir)?;
             Ok(())
         })();
@@ -1302,11 +1307,6 @@ impl GatewayService {
             return Err(self.fail_closed(&mut inner, error));
         }
         inner.pins.remove(&cleanup.binding_id);
-        for cgroup in empty {
-            if let Some(scope) = cgroup.rsplit('/').next() {
-                self.host.remove_scope(scope)?;
-            }
-        }
         // Never kills or moves a process, and never retires a Scope fake.
         Ok(())
     }
