@@ -57,6 +57,26 @@ class CoshReleaseCatalogTest(unittest.TestCase):
                 {"name": "fixture", "version": "1.0.0", "skills": ["released"]},
             )
 
+    def test_non_object_manifest_raises_value_error(self) -> None:
+        for payload in ("[]", "null", '"text"', "123"):
+            with self.subTest(payload=payload), tempfile.TemporaryDirectory() as directory:
+                source = Path(directory)
+                packaging = source / "packaging"
+                packaging.mkdir()
+                (packaging / "released-skills.txt").write_text("devops/released\n", encoding="utf-8")
+                skill = source / "devops" / "released" / "SKILL.md"
+                skill.parent.mkdir(parents=True)
+                skill.write_text("---\nname: released\n---\n", encoding="utf-8")
+                root_manifest = source / "cosh-extension.json"
+                root_manifest.write_text(payload, encoding="utf-8")
+                category_manifest = source / "devops" / "cosh-extension.json"
+                category_manifest.write_text(
+                    json.dumps({"name": "fixture", "version": "1.0.0", "skills": ["released"]}),
+                    encoding="utf-8",
+                )
+                with self.assertRaisesRegex(ValueError, "must be a JSON object"):
+                    sync_manifests(source, write=False)
+
 
 if __name__ == "__main__":
     unittest.main()

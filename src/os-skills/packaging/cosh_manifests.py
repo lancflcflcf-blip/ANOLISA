@@ -24,6 +24,8 @@ def sync_manifests(source: Path, *, write: bool) -> List[Path]:
     for directory, skills in expected.items():
         path = source / directory / "cosh-extension.json"
         manifest = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(manifest, dict):
+            raise ValueError(f"{path}: manifest must be a JSON object")
         if manifest.get("skills") != skills:
             changed.append(path)
             if write:
