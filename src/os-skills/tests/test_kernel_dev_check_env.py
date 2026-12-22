@@ -25,7 +25,9 @@ def _write_exe(path: Path, body: str) -> None:
 
 
 class TestCheckEnvBuildDir(unittest.TestCase):
-    def _run_check_env(self, setup_build_entry) -> subprocess.CompletedProcess[str]:
+    def _run_check_env(
+        self, setup_build_entry, gcc_body: str = "#!/bin/sh\necho 'gcc (fake) 12.0'\n"
+    ) -> subprocess.CompletedProcess[str]:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             fake_bin = root / "bin"
@@ -36,7 +38,7 @@ class TestCheckEnvBuildDir(unittest.TestCase):
                 f"#!/bin/sh\ncase \"$1\" in\n-m) echo x86_64 ;;\n-r) echo {KERNEL_VER} ;;\nesac\n",
             )
             _write_exe(fake_bin / "rpm", "#!/bin/sh\necho 1.0.0\nexit 0\n")
-            _write_exe(fake_bin / "gcc", "#!/bin/sh\necho 'gcc (fake) 12.0'\n")
+            _write_exe(fake_bin / "gcc", gcc_body)
 
             mod_dir = root / "lib" / "modules" / KERNEL_VER
             mod_dir.mkdir(parents=True)
@@ -115,6 +117,26 @@ class TestCheckEnvBuildDir(unittest.TestCase):
         self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
         self.assertIn("(not found)", proc.stdout)
         self.assertIn(f"sudo yum install -y kernel-devel-{KERNEL_VER}", proc.stdout)
+
+    def test_broken_gcc_version_exit_nonzero_fails(self) -> None:
+        def setup(_root: Path, build: Path) -> None:
+            build.mkdir()
+            (build / "Makefile").write_text("all:\n", encoding="utf-8")
+
+        proc = self._run_check_env(setup, gcc_body="#!/bin/sh\nexit 1\n")
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertIn("gcc --version failed", proc.stdout)
+        self.assertNotIn("All dependencies are installed!", proc.stdout)
+
+    def test_empty_gcc_version_output_fails(self) -> None:
+        def setup(_root: Path, build: Path) -> None:
+            build.mkdir()
+            (build / "Makefile").write_text("all:\n", encoding="utf-8")
+
+        proc = self._run_check_env(setup, gcc_body="#!/bin/sh\nexit 0\n")
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertIn("gcc --version failed", proc.stdout)
+        self.assertNotIn("All dependencies are installed!", proc.stdout)
 
 
 if __name__ == "__main__":
