@@ -188,3 +188,23 @@ def test_image_has_registry_uppercase_normalizes_whitespace_and_passes_repositor
     assert build_pull_image_name("Example/Repo", "mirror.local") == "mirror.local/Repo"
     assert build_pull_image_name("Example//repo", "mirror.local") == "mirror.local//repo"
     assert build_pull_image_name("Example/ns/", "mirror.local/ns") == "mirror.local/ns/"
+
+
+@pytest.mark.parametrize(
+    "image_name",
+    [
+        "999.999.999.999/org/app:latest",
+        "999.999.999.999:5000/org/app:latest",
+        "1.2.3.4.5/org/app:latest",
+        "01.02.03.04/org/app:latest",
+    ],
+)
+def test_image_has_registry_rejects_invalid_numeric_ipv4_hosts(image_name: str) -> None:
+    assert image_has_registry(image_name) is False
+    assert build_pull_image_name(image_name, "mirror.local") == f"mirror.local/{image_name}"
+
+
+def test_image_has_registry_accepts_valid_ipv4_hosts() -> None:
+    assert image_has_registry("127.0.0.1/org/app:latest") is True
+    assert image_has_registry("127.0.0.1:5000/org/app:latest") is True
+    assert build_pull_image_name("127.0.0.1:5000/org/app:latest", "mirror.local") == "mirror.local/org/app:latest"
