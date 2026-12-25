@@ -498,3 +498,21 @@ def test_write_headroom_evidence_preserves_dns_absolute_name_distinction(tmp_pat
     assert matched_updates["openclaw_headroom_proxy_compression_observed"] == "true"
     assert matched_evidence["proxy"]["attribution_scope"] == "instance"
     assert matched_evidence["proxy"]["requests_compressed"] == 5
+
+
+def test_write_headroom_evidence_records_none_when_proxy_delta_is_absent(tmp_path: Path) -> None:
+    metadata = _prepare_profile(tmp_path, context_engine="headroom")
+
+    for label, proxy_delta in (("none", None), ("empty", {})):
+        updates = write_headroom_evidence(
+            output_dir=tmp_path / label,
+            instance_id="case-1",
+            metadata=metadata,
+            proxy_delta=proxy_delta,
+            workers=1,
+        )
+        evidence = json.loads(Path(updates["openclaw_headroom_evidence_path"]).read_text(encoding="utf-8"))
+        assert evidence["proxy"] is None, f"expected None for {label}, got {evidence['proxy']!r}"
+        assert evidence["reasons"]["proxy_traffic_observed"] is False
+        assert evidence["reasons"]["proxy_compression_observed"] is False
+        assert evidence["strong"] is False

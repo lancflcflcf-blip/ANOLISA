@@ -403,7 +403,8 @@ def write_headroom_evidence(
 
     single_worker = isinstance(workers, int) and not isinstance(workers, bool) and workers == 1
     delta = dict(proxy_delta) if isinstance(proxy_delta, dict) else {}
-    delta["attribution_scope"] = "instance" if single_worker else "arm"
+    if delta:
+        delta["attribution_scope"] = "instance" if single_worker else "arm"
     # 并发运行的全局计数不能证明这个实例发生了压缩。
     proxy_traffic_observed = single_worker and delta.get("traffic_observed") is True
     proxy_compression_observed = single_worker and delta.get("compression_observed") is True
