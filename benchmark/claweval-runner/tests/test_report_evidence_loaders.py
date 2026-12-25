@@ -773,3 +773,20 @@ def test_non_string_text_metadata_is_projected_as_empty_text(tmp_path, bad):
     assert info["category"] == ""
     assert info["difficulty"] == ""
     assert info["judge_rubric"] == ""
+
+
+@pytest.mark.parametrize(("first_id", "second_id"), [(1, True), (0, False), (1, 1.0), (True, 1)])
+def test_load_grading_result_rejects_mismatched_trace_id_types(tmp_path, first_id, second_id):
+    trace_path = tmp_path / "T1_ab12.jsonl"
+    trace_path.write_text(
+        "\n".join(
+            [
+                json.dumps({"type": "trace_start", "trace_id": first_id}),
+                json.dumps({"type": "grading_result", "trace_id": second_id, "passed": True}),
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(report_evidence.ConflictingTraceId, match="Conflicting trace_id at line 2"):
+        report_evidence.load_grading_result(str(trace_path))
