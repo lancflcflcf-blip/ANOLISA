@@ -1207,7 +1207,11 @@ def grade_trace(
     with _track_completions(judge, grader):
         scores = grader.grade(history, dispatches, task, **kwargs)
     # Count recorded assistant turns even when their text was excluded.
-    if history is not messages and scores.efficiency_turns:
+    if (
+        history is not messages
+        and isinstance(scores.efficiency_turns, (int, float))
+        and not isinstance(scores.efficiency_turns, bool)
+    ):
         scores.efficiency_turns += len(messages) - len(history)
     if judge is not None and judge.failed_method:
         raise RuntimeError(
