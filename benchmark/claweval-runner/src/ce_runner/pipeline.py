@@ -436,8 +436,13 @@ def phase_grade(
         f"grader_{Path(resolved_trace).stem}.err.log",
     )
     trace_before, trace_id = _grading_source(resolved_trace)
+    err_log_path = Path(err_log)
+    if err_log_path.is_symlink():
+        raise OSError(f"Refusing to write grader stderr log through symlink: {err_log}")
+    open_flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
     try:
-        with open(err_log, "wb") as ef:
+        err_fd = os.open(err_log, open_flags, 0o600)
+        with os.fdopen(err_fd, "wb") as ef:
             rc = subprocess.run(
                 cmd,
                 check=False,
