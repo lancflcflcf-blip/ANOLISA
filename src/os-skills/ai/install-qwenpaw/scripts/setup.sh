@@ -384,7 +384,7 @@ else
     exit 1
   fi
   # 写入 bashrc（如果还没有的话）
-  if ! grep -qF -- '.qwenpaw/bin' "$HOME/.bashrc" 2>/dev/null; then
+  if ! grep -Eq -- '^[[:space:]]*[^#[:space:]].*\.qwenpaw/bin' "$HOME/.bashrc" 2>/dev/null; then
     # A read-only ~/.bashrc must not abort the remaining steps under set -e.
     if ! { { [ ! -s "$HOME/.bashrc" ] || [ -z "$(tail -c 1 "$HOME/.bashrc")" ] ||
              printf '\n' >> "$HOME/.bashrc"; } &&
