@@ -139,11 +139,15 @@ def load_config(config_path: str | None, cli_args: argparse.Namespace) -> dict:
 
 # ── Trial report generation ─────────────────────────────────────────────────
 
+_LLM_TIMEOUT = 60.0
+
+
 def llm_classify_failure(task_info: dict, grading: dict, trace_end: dict,
-                         api_key: str, base_url: str, model_id: str) -> dict:
+                         api_key: str, base_url: str, model_id: str,
+                         *, timeout: float = _LLM_TIMEOUT) -> dict:
     prompt = build_failure_prompt(task_info, grading, trace_end)
     try:
-        client = OpenAI(api_key=api_key, base_url=base_url)
+        client = OpenAI(api_key=api_key, base_url=base_url, timeout=timeout)
         resp = client.chat.completions.create(
             model=model_id,
             messages=[{"role": "user", "content": prompt}],
