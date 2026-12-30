@@ -45,6 +45,7 @@ import codecs
 import json
 import math
 import os
+import stat
 import re
 import sys
 import tempfile
@@ -371,6 +372,11 @@ def write_report_atomically(report: dict, out_path: Path | str) -> None:
         must_exist=False,
     )
     target.parent.mkdir(parents=True, exist_ok=True)
+    existing_mode: int | None = None
+    try:
+        existing_mode = stat.S_IMODE(os.lstat(target).st_mode)
+    except FileNotFoundError:
+        existing_mode = None
     fd, tmp_name = tempfile.mkstemp(
         prefix=".ce-report-", suffix=".tmp", dir=str(target.parent)
     )
@@ -381,6 +387,8 @@ def write_report_atomically(report: dict, out_path: Path | str) -> None:
             f.write("\n")
             f.flush()
             os.fsync(f.fileno())
+        if existing_mode is not None:
+            os.chmod(tmp_name, existing_mode)
         os.replace(tmp_name, target)
     except BaseException:
         if fd >= 0:
