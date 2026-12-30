@@ -439,11 +439,11 @@ def save_env_snapshot(snapshot: dict, trace_path: str, task_id: str) -> str:
 
         out_path = snapshot_dir / candidate
         try:
-            decoded = base64.b64decode(entry["content"])
+            decoded = base64.b64decode(entry["content"], validate=True)
             out_path.write_bytes(decoded)
             used_names.add(candidate.lower())
-        except Exception:
-            pass
+        except (ValueError, OSError) as exc:
+            log(f"  [WARNING] Failed to save snapshot file {candidate}: {exc}")
 
     return str(snapshot_json_path)
 
