@@ -347,11 +347,19 @@ def main(argv: list[str] | None = None) -> None:
     old_allow = cc_images.get("allowUrl", "not set")
     cc_images["allowUrl"] = True
     old_mimes = cc_images.get("allowedMimes", "not set")
-    cc_images["allowedMimes"] = list(_ALLOWED_IMAGE_MIMES)
+    merged_mimes: list[str] = []
+    if isinstance(old_mimes, list):
+        for mime in old_mimes:
+            if isinstance(mime, str) and mime.strip() and mime not in merged_mimes:
+                merged_mimes.append(mime)
+    for mime in _ALLOWED_IMAGE_MIMES:
+        if mime not in merged_mimes:
+            merged_mimes.append(mime)
+    cc_images["allowedMimes"] = merged_mimes
     changes.append(f"  gateway.http.endpoints.chatCompletions.images.allowUrl: {old_allow} -> true")
     changes.append(
         f"  gateway.http.endpoints.chatCompletions.images.allowedMimes: "
-        f"{old_mimes} -> {_ALLOWED_IMAGE_MIMES}"
+        f"{old_mimes} -> {merged_mimes}"
     )
 
     # 8. Set agents.defaults.skipBootstrap = true
