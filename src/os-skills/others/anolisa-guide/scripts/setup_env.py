@@ -436,7 +436,7 @@ def create_venv() -> bool:
             capture_output=True,
             timeout=VENV_CREATE_TIMEOUT,
             cwd=str(VENV_DIR.parent),
-            env=_isolated_venv_env(),
+            env=_isolated_venv_env(strip_pip_overrides=True),
         )
     except (OSError, subprocess.TimeoutExpired):
         return False
