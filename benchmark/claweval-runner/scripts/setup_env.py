@@ -703,9 +703,28 @@ def _setup_claw_eval_venv(main_reqs: Path, sandbox_reqs: Path) -> None:
     claw-eval/ never tears down ce-runner's environment.
     """
     venv_dir = CLAW_EVAL_DIR / ".venv"
-    venv_py = venv_dir / ("Scripts" if os.name == "nt" else "bin") / (
-        "python.exe" if os.name == "nt" else "python"
-    )
+    venv_bin = venv_dir / ("Scripts" if os.name == "nt" else "bin")
+    venv_py = venv_bin / ("python.exe" if os.name == "nt" else "python")
+
+    for candidate in (venv_dir, venv_bin):
+        if candidate.is_symlink() or (
+            hasattr(candidate, "is_junction") and candidate.is_junction()
+        ):
+            raise RuntimeError(
+                f"Refusing to reuse linked claw-eval venv directory: {candidate}"
+            )
+    if venv_py.is_symlink():
+        try:
+            resolved_py = venv_py.resolve(strict=True)
+            resolved_venv = venv_dir.resolve(strict=True)
+        except OSError as exc:
+            raise RuntimeError(
+                f"Refusing to reuse broken symlinked venv interpreter: {venv_py}"
+            ) from exc
+        if not resolved_py.is_relative_to(resolved_venv) and not (venv_dir / "pyvenv.cfg").is_file():
+            raise RuntimeError(
+                f"Refusing to reuse symlinked interpreter outside claw-eval venv: {venv_py}"
+            )
 
     if not venv_py.exists():
         log(f"Creating claw-eval venv at {venv_dir}...")
