@@ -953,7 +953,7 @@ class ToolInjector:
         # runs may have left behind (e.g. crashes, SIGKILL, partial cleanup).
         # Agent/workspace directories follow skip_dirs retention, while stale
         # mcporter task configs are always swept.
-        if not state_dir.is_symlink():
+        if not _is_path_link(state_dir, strict_errors=True):
             if not skip_dirs:
                 try:
                     openclaw_dir = state_dir
@@ -963,7 +963,7 @@ class ToolInjector:
                         except Exception as exc:
                             log(f"[cleanup] orphan sweep: failed to remove {d}: {exc}")
                     agents_dir = openclaw_dir / "agents"
-                    if agents_dir.is_dir() and not agents_dir.is_symlink():
+                    if agents_dir.is_dir() and not _is_path_link(agents_dir, strict_errors=True):
                         for d in agents_dir.glob("claweval-*"):
                             try:
                                 _remove_owned_dir_or_link(d, agents_dir)
@@ -973,7 +973,7 @@ class ToolInjector:
                     log(f"[cleanup] orphan sweep failed: {exc}")
             try:
                 mcporter_dir = state_dir / "mcporter"
-                if mcporter_dir.is_dir() and not mcporter_dir.is_symlink():
+                if mcporter_dir.is_dir() and not _is_path_link(mcporter_dir, strict_errors=True):
                     for f in mcporter_dir.glob("claw-eval-*.json"):
                         try:
                             if f.is_symlink() or f.is_file():
