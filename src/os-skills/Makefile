@@ -189,7 +189,7 @@ uninstall: check-layout
 	fi
 	@echo "==> Removing os-skills from $(DESTDIR)$(SKILLS_DIR)"; \
 	status=0; \
-	while IFS= read -r skill_name; do \
+	while IFS= read -r skill_name || [ -n "$$skill_name" ]; do \
 		case "$$skill_name" in ''|'#'*) continue ;; esac; \
 		case "$$skill_name" in \
 		'.'|'..'|.*|*[!a-zA-Z0-9_.-]*) \
@@ -199,7 +199,7 @@ uninstall: check-layout
 	if [ $$status -ne 0 ]; then \
 		echo "error: fix $(DESTDIR)$(MANIFEST) before uninstalling; nothing removed" >&2; exit 1; \
 	fi; \
-	while IFS= read -r skill_name; do \
+	while IFS= read -r skill_name || [ -n "$$skill_name" ]; do \
 		case "$$skill_name" in ''|'#'*) continue ;; esac; \
 		if ! rm -rf "$(DESTDIR)$(SKILLS_DIR)/$$skill_name"; then \
 			echo "error: cannot remove $(DESTDIR)$(SKILLS_DIR)/$$skill_name" >&2; status=1; \
