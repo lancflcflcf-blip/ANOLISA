@@ -172,6 +172,8 @@ def trace_filename(trace_field: str | None) -> str:
             # On Windows, os.path also treats //dir/file.jsonl as a UNC root.
             return posixpath.basename(trace_field)
         return basename
+    if "\\" in trace_field and "/" not in trace_field:
+        return ntpath.basename(trace_field)
     return os.path.basename(trace_field)
 
 
