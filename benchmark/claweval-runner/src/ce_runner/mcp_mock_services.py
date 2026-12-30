@@ -108,19 +108,34 @@ def build_tool_handler(
     req_fields = req_fields if isinstance(req_fields, list) else list(req_fields or [])
     parameters = []
     unset_optional = set()
+    py_to_json: dict[str, str] = {}
+    used_py_names: set[str] = set()
     for name, prop_info in props.items():
         prop_dict = prop_info if isinstance(prop_info, dict) else {}
         py_type = _python_type_for(prop_dict)
+        if name.isidentifier() and not keyword.iskeyword(name) and name not in used_py_names:
+            py_name = name
+        else:
+            sanitized = "".join(ch if (ch.isalnum() or ch == "_") else "_" for ch in name)
+            if not sanitized or sanitized[0].isdigit() or keyword.iskeyword(sanitized):
+                sanitized = f"arg_{sanitized}"
+            py_name = sanitized
+            suffix = 1
+            while py_name in used_py_names or not py_name.isidentifier() or keyword.iskeyword(py_name):
+                py_name = f"{sanitized}_{suffix}"
+                suffix += 1
+        used_py_names.add(py_name)
+        py_to_json[py_name] = name
         if name in req_fields:
             parameter = inspect.Parameter(
-                name, inspect.Parameter.KEYWORD_ONLY, annotation=py_type
+                py_name, inspect.Parameter.KEYWORD_ONLY, annotation=py_type
             )
         else:
             if "default" not in prop_dict:
-                unset_optional.add(name)
+                unset_optional.add(py_name)
             # A concrete annotation keeps the top-level FastMCP schema type.
             parameter = inspect.Parameter(
-                name,
+                py_name,
                 inspect.Parameter.KEYWORD_ONLY,
                 default=prop_dict.get("default"),
                 annotation=py_type,
@@ -129,9 +144,9 @@ def build_tool_handler(
 
     async def handler(**kwargs: Any) -> _Result:
         filtered_kwargs = {
-            name: value
-            for name, value in kwargs.items()
-            if value is not None or name not in unset_optional
+            py_to_json.get(py_name, py_name): value
+            for py_name, value in kwargs.items()
+            if value is not None or py_name not in unset_optional
         }
         return await call_fn(tool_name, **filtered_kwargs)
 
