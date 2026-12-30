@@ -359,8 +359,16 @@ def validate_task_id(task_id: object) -> str:
         )
     win_path = PureWindowsPath(task_id)
     posix_path = PurePosixPath(task_id)
+    reserved_stem = task_id.split(".", 1)[0].upper()
+    is_win_reserved = reserved_stem in {
+        "CON", "PRN", "AUX", "NUL",
+        *(f"COM{i}" for i in range(1, 10)),
+        *(f"LPT{i}" for i in range(1, 10)),
+    }
     if (
         task_id.startswith(".")
+        or task_id.endswith(".")
+        or is_win_reserved
         or ":" in task_id
         or win_path.drive
         or win_path.root
