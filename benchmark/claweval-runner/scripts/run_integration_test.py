@@ -245,7 +245,7 @@ def _cleanup_old_traces(keep_latest: int = 1):
         return
 
     dirs = sorted(
-        [d for d in TRACES_DIR.iterdir() if d.is_dir()],
+        [d for d in TRACES_DIR.iterdir() if not d.is_symlink() and d.is_dir()],
         key=lambda d: d.stat().st_mtime,
         reverse=True
     )
